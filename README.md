@@ -68,3 +68,76 @@ lib/
 - 引用相似度低於 70% 通常表示文件中找不到相關內容
 - **進程重啟後資料消失**（記憶體 store）— 對 demo 沒影響，重新上傳即可
 - proxycli `/api/embed` 的實際 schema 需用真實 token 驗證後可能要微調
+
+---
+
+## English
+
+Upload a PDF and ask questions. The AI cites the exact page it answered from — built to fight hallucinations in enterprise doc Q&A.
+
+### Tech stack
+- Next.js 16 (App Router) + TypeScript + Tailwind CSS
+- **proxycli** (`clip.twloop.com`) — chat + embedding via bearer token
+- **In-memory vector store** — no external DB; single-process demo, clears on restart
+- pdfjs-dist — PDF parsing with page numbers preserved
+
+### Quick start
+
+#### 1. Install
+```bash
+npm install
+```
+
+#### 2. Env vars
+Copy `.env.local.example` to `.env.local`:
+```
+PROXYCLI_BASE_URL=https://clip.twloop.com
+PROXYCLI_TOKEN=<your proxycli token>
+PROXYCLI_PROJECT=harry-documentchatbot
+```
+
+#### 3. Run
+```bash
+npm run dev
+```
+Open http://localhost:3000
+
+### Flow
+1. Upload a PDF (up to 10 pages, < 5MB)
+2. Wait for vectorization (10–30 s)
+3. Ask anything in chat
+4. Each answer includes "Source: xxx.pdf page X" — expandable to the original passage
+
+### Project structure
+```
+app/
+├── api/
+│   ├── upload/route.ts   # PDF upload + parse + vectorize → in-memory store
+│   ├── chat/route.ts     # retrieval + LLM streaming
+│   └── reset/route.ts    # clear memory
+├── page.tsx              # main view (upload / chat toggle)
+└── layout.tsx
+components/
+├── UploadZone.tsx
+├── ChatWindow.tsx
+├── MessageBubble.tsx
+└── SourceCard.tsx
+lib/
+├── store.ts              # in-memory vector store + cosine similarity search
+├── proxycli.ts           # proxycli REST client (chat / chatStream / embed)
+├── pdf.ts                # PDF parse + chunking (with page numbers)
+└── rag.ts                # retrieval + prompt assembly
+```
+
+### proxycli endpoints
+| Purpose | Endpoint | Notes |
+|---------|----------|-------|
+| LLM Q&A (streaming) | `POST /api/chat/stream` | SSE, parsed by `lib/proxycli.ts:chatStream` |
+| Embedding | `POST /api/embed` | Assumed schema: `{input: string[]}` → `{embeddings: number[][]}`; verify against official docs |
+
+### Notes
+- Single-process demo: each upload clears previous data
+- Scanned PDFs (no text layer) won't work; OCR them first
+- Citations below 70% similarity usually mean the doc doesn't contain the answer
+- **State is lost on process restart** (in-memory store) — fine for demo, just re-upload
+- The real proxycli `/api/embed` schema may need adjustment after verifying with a live token
